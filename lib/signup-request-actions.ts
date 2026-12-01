@@ -153,7 +153,7 @@ export async function declineSignupRequest(
 }
 
 export function signupDecideUrls(token: string): { acceptUrl: string; declineUrl: string } {
-  const base = appBaseUrl() || 'https://getmineralmap.com'
+  const base = appBaseUrl()
   const encoded = encodeURIComponent(token)
   return {
     acceptUrl: `${base}/api/signup-requests/decide?token=${encoded}&action=accept`,

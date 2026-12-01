@@ -2,8 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
-import { getTeamOwnerId, inviteSeatCapacity, resolveTeamRole } from '@/lib/team'
+import {
+  canInviteTeammates,
+  getTeamOwnerId,
+  inviteSeatCapacity,
+  resolveTeamRole,
+} from '@/lib/team'
 import { inviteAuthUser } from '@/lib/auth-invite'
+import { ensureOwnerWorkspace } from '@/lib/team-workspace'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,19 +60,11 @@ export async function POST(req: NextRequest) {
     subscription: sub,
   })
 
-  // Team members (and unprovisioned users) cannot invite.
-  if (role === 'team_member') {
+  // Invited seats cannot invite; workspace owners (including first-time
+  // unprovisioned users) can start their own team from Account.
+  if (role === 'team_member' || !canInviteTeammates(role)) {
     return NextResponse.json(
       { error: 'Only your team admin can invite members.' },
-      { status: 403 },
-    )
-  }
-  if (role === 'unprovisioned') {
-    return NextResponse.json(
-      {
-        error:
-          'Your account is not provisioned for team seats yet. Ask Mineral Map to assign you as a team admin.',
-      },
       { status: 403 },
     )
   }
@@ -85,11 +83,33 @@ export async function POST(req: NextRequest) {
 
   const { data: existingMembers } = await adminClient
     .from('team_members')
-    .select('id, status')
+    .select('id, status, invite_email')
     .eq('owner_id', session.user.id)
     .neq('status', 'revoked')
 
-  const seatLimit = Number(sub?.seat_count ?? 1)
+  const alreadyOnTeam = (existingMembers ?? []).some(
+    (row) =>
+      String((row as { invite_email?: string }).invite_email ?? '').toLowerCase() ===
+      normalizedEmail,
+  )
+
+  let seatLimit = Number(sub?.seat_count ?? 0)
+  try {
+    const workspace = await ensureOwnerWorkspace(adminClient, {
+      ownerId: session.user.id,
+      metadata,
+      currentSeatCount: seatLimit,
+      currentMemberCount: existingMembers?.length ?? 0,
+      alreadyOnTeam,
+    })
+    seatLimit = workspace.seatCount
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    return NextResponse.json(
+      { error: message || 'Failed to provision your workspace' },
+      { status: 500 },
+    )
+  }
   const capacity = inviteSeatCapacity(seatLimit)
 
   const { error: inviteError } = await adminClient.from('team_members').upsert(
@@ -110,6 +130,7 @@ export async function POST(req: NextRequest) {
 
   let emailed = false
   let emailError: string | undefined
+  let emailId: string | undefined
   let actionUrl: string | undefined
   try {
     const result = await inviteAuthUser(adminClient, {
@@ -127,6 +148,7 @@ export async function POST(req: NextRequest) {
     })
     emailed = result.emailed
     emailError = result.emailError
+    emailId = result.emailId
     actionUrl = result.actionUrl
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -140,11 +162,12 @@ export async function POST(req: NextRequest) {
     success: true,
     email: normalizedEmail,
     emailed,
+    email_id: emailId ?? null,
     email_error: emailError ?? null,
     action_url: actionUrl ?? null,
     seats: {
       total: seatLimit,
-      used: 1 + (existingMembers?.length ?? 0) + 1,
+      used: 1 + (existingMembers?.length ?? 0) + (alreadyOnTeam ? 0 : 1),
       capacity,
     },
   })

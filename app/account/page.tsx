@@ -2,17 +2,17 @@
 
 // Account page — restructured 2026-07-20, team seats 2026-08-04.
 //
-// Free-until-you-close model (10% success fee). Team seats are
-// provisioned by Mineral Map platform admins: we assign a team admin
-// + seat count, then that admin invites members from this page.
-// Members cannot manage seats and cannot access /admin.
+// Access is free; skip-trace is $1/phone hit. Team admins invite
+// members from this page (including first-time users, who become
+// team admin on their first invite). Members cannot invite and
+// cannot access /admin.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { User, LogOut, MapPin, BarChart2, FileText, Shield, LifeBuoy, CreditCard } from 'lucide-react'
 import AppLogo from '@/app/components/AppLogo'
-import { resolveTeamRole, type TeamRole } from '@/lib/team'
+import { canInviteTeammates, resolveTeamRole, type TeamRole } from '@/lib/team'
 import { estimateMonthlySkipTraceCost } from '@/lib/billing'
 
 export const dynamic = 'force-dynamic'
@@ -248,6 +248,12 @@ export default function Account() {
               : `Invite sent to ${inviteEmail}`,
         )
         setInviteEmail('')
+        const { data: sub } = await supabase
+          .from('subscriptions')
+          .select('status, seat_count, team_owner_id')
+          .eq('user_id', user.id)
+          .maybeSingle()
+        setSubscription((sub as SubRow | null) ?? null)
         await fetchTeamMembers(user.id)
       } else {
         setInviteMessage(data.error ?? 'Failed to send invite')
@@ -273,6 +279,7 @@ export default function Account() {
     teamRole === 'team_admin' ||
     teamRole === 'platform_admin' ||
     teamRole === 'platform_owner'
+  const canInvite = Boolean(user) && canInviteTeammates(teamRole)
   const isMember = teamRole === 'team_member'
   const isStaffAdmin = teamRole === 'platform_admin' || teamRole === 'platform_owner'
   const isOwner = teamRole === 'platform_owner'
@@ -537,16 +544,16 @@ export default function Account() {
                 {ownerEmail ? ` Admin: ${ownerEmail}.` : ''}
               </p>
             </div>
-          ) : canManageTeam ? (
+          ) : canInvite ? (
             <>
               <div className="flex items-center justify-between gap-3 mb-4">
                 <p className="text-sm text-gray-500">
                   Invite teammates by email. They get a join link and set their
-                  own password — you do not create accounts for them. They get
-                  map + CRM, not Admin. No seat cap.
+                  own password — you do not create accounts for them. They join
+                  your workspace (map + CRM, not Admin). No seat cap.
                 </p>
                 <span className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full border bg-amber-50 text-amber-700 border-amber-200">
-                  {seatsUsed}/{seatCount || '—'} seats
+                  {Math.max(seatsUsed, 1 + teamMembers.length)}/{seatCount || '—'} seats
                 </span>
               </div>
 
@@ -600,11 +607,7 @@ export default function Account() {
           ) : (
             <div>
               <p className="text-sm text-gray-600 mb-2">
-                Team seats are assigned by Mineral Map when we onboard your group.
-              </p>
-              <p className="text-sm text-gray-500">
-                Once you&apos;re set as a team admin, you can invite members from this page.
-                Contact us if you need a multi-seat workspace.
+                Sign in to invite teammates to your workspace.
               </p>
             </div>
           )}

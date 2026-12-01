@@ -25,6 +25,8 @@ export async function findUserByEmail(
   return users.find((u) => (u.email ?? '').toLowerCase() === needle) ?? null
 }
 
+export const DEFAULT_APP_URL = 'https://getmineralmap.com'
+
 export function appBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/$/, '')
+  return (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/$/, '') || DEFAULT_APP_URL
 }
