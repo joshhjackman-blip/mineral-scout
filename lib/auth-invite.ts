@@ -8,6 +8,8 @@ export type AuthInviteResult = {
   created: boolean
   emailed: boolean
   emailError?: string
+  /** Resend email id when the send succeeded. */
+  emailId?: string
   /** Present when the email could not be sent so the inviter can copy it. */
   actionUrl?: string
 }
@@ -25,7 +27,7 @@ async function sendInviteEmail(input: {
   actionUrl: string
   inviterUserId?: string | null
   inviterEmail?: string | null
-}): Promise<{ sent: boolean; error?: string }> {
+}): Promise<{ sent: boolean; error?: string; id?: string }> {
   const resendApiKey = process.env.RESEND_API_KEY?.trim()
   if (!resendApiKey) {
     console.warn('RESEND_API_KEY missing; invite email not sent')
@@ -57,13 +59,21 @@ async function sendInviteEmail(input: {
     return { sent: false, error: detail.slice(0, 300) }
   }
 
+  let id: string | undefined
+  try {
+    const payload = (await emailRes.json()) as { id?: string }
+    id = typeof payload.id === 'string' ? payload.id : undefined
+  } catch {
+    id = undefined
+  }
+
   await logEmailSend(input.adminClient, {
     kind: input.kind === 'approved_signup' ? 'signup_invite' : 'team_invite',
     toEmail: input.toEmail,
     userId: input.inviterUserId ?? null,
-    meta: { invite_kind: input.kind },
+    meta: { invite_kind: input.kind, resend_id: id ?? null },
   })
-  return { sent: true }
+  return { sent: true, id }
 }
 
 /**
@@ -152,6 +162,7 @@ export async function inviteAuthUser(
     created,
     emailed: emailed.sent,
     emailError: emailed.error,
+    emailId: emailed.id,
     actionUrl: emailed.sent ? undefined : actionUrl,
   }
 }

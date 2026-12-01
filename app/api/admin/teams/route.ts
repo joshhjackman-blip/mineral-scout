@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { isPlatformAdmin } from '@/lib/team'
-import { findUserByEmail } from '@/lib/auth-users'
-import { inviteAuthUser } from '@/lib/auth-invite'
+import { provisionTeamAdmin } from '@/lib/team-provision'
 
 export const dynamic = 'force-dynamic'
 
@@ -167,37 +166,32 @@ export async function POST(req: NextRequest) {
   const email = String(body.email ?? '')
     .toLowerCase()
     .trim()
-  const seatCount = Math.max(1, Math.min(100, Number(body.seatCount ?? 2) || 2))
+  const seatCount = Math.max(1, Math.min(100, Number(body.seatCount ?? 5) || 5))
 
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return NextResponse.json({ error: 'Valid admin email required' }, { status: 400 })
   }
 
-  let user = await findUserByEmail(adminClient, email)
-  let invited = false
-  let emailed = false
-  let actionUrl: string | undefined
-  let emailError: string | undefined
-
   try {
-    const result = await inviteAuthUser(adminClient, {
+    const result = await provisionTeamAdmin(adminClient, {
       email,
-      kind: 'team_admin',
-      metadata: {
-        team_role: 'admin',
-        team_owner_id: null,
-        subscription_status: 'active',
-        seat_count: seatCount,
-        is_admin: Boolean(user?.user_metadata?.is_admin),
-      },
-      redirectTo: `/auth?welcome=admin&email=${encodeURIComponent(email)}`,
+      seatCount,
       inviterUserId: session.user.id,
     })
-    user = result.user
-    invited = result.created || !result.user.last_sign_in_at
-    emailed = result.emailed
-    actionUrl = result.actionUrl
-    emailError = result.emailError
+    return NextResponse.json({
+      success: true,
+      invited: result.invited,
+      emailed: result.emailed,
+      email_id: result.emailId ?? null,
+      email_error: result.emailError ?? null,
+      action_url: result.actionUrl ?? null,
+      team: {
+        owner_id: result.user.id,
+        owner_email: email,
+        seat_count: result.seatCount,
+        provisioned_by: session.user.id,
+      },
+    })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     return NextResponse.json(
@@ -205,39 +199,6 @@ export async function POST(req: NextRequest) {
       { status: 500 },
     )
   }
-
-  if (!user) {
-    return NextResponse.json({ error: 'Failed to invite team admin' }, { status: 500 })
-  }
-
-  const { error: subError } = await adminClient.from('subscriptions').upsert(
-    {
-      user_id: user.id,
-      status: 'active',
-      seat_count: seatCount,
-      team_owner_id: null,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id' },
-  )
-
-  if (subError) {
-    return NextResponse.json({ error: subError.message }, { status: 500 })
-  }
-
-  return NextResponse.json({
-    success: true,
-    invited,
-    emailed,
-    email_error: emailError ?? null,
-    action_url: actionUrl ?? null,
-    team: {
-      owner_id: user.id,
-      owner_email: email,
-      seat_count: seatCount,
-      provisioned_by: session.user.id,
-    },
-  })
 }
 
 /** PATCH — update seat count for an existing team admin. */

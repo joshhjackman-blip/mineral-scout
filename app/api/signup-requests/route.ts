@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
   }
   if (!appBaseUrl()) {
     return NextResponse.json(
-      { success: false, data: null, error: 'NEXT_PUBLIC_APP_URL is not set' },
+      { success: false, data: null, error: 'App URL is not configured' },
       { status: 500 },
     )
   }

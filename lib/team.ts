@@ -156,3 +156,20 @@ export function inviteSeatCapacity(seatCount: number | null | undefined): number
   const seats = Math.max(0, Number(seatCount ?? 0))
   return Math.max(0, seats - 1)
 }
+
+/** Team members cannot invite; workspace owners (including first-time users) can. */
+export function canInviteTeammates(role: TeamRole): boolean {
+  return role !== 'team_member'
+}
+
+/** Admin seat + current members + this invite, never below 2. */
+export function seatsNeededForInvite(input: {
+  currentSeatCount?: number | null
+  currentMemberCount: number
+  alreadyOnTeam: boolean
+}): number {
+  const membersAfter =
+    Math.max(0, input.currentMemberCount) + (input.alreadyOnTeam ? 0 : 1)
+  const needed = 1 + membersAfter
+  return Math.max(2, needed, Math.max(0, Number(input.currentSeatCount ?? 0)))
+}
