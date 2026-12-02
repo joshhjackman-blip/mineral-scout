@@ -75,7 +75,9 @@ function SignInForm() {
     } else if (welcome === 'signup') {
       setNextPath('/onboard')
     } else if (welcome === 'admin') {
-      setNextPath('/account')
+      // Existing team-admin invites (Brad) land in the app and see the
+      // skip-trace payment popup. New invites pass next=/onboard.
+      setNextPath('/')
     } else if (welcome === 'ops') {
       setNextPath('/admin')
     }
@@ -89,11 +91,13 @@ function SignInForm() {
     } else if (welcome === 'signup') {
       if (inviteEmail) setEmail(decodeURIComponent(inviteEmail))
       setMessage(
-        'Your access was approved. Choose a password, then you will sign the agreement, add a card, and set team admin.',
+        'Your access was approved. Choose a password, then sign the agreement and add a card or bank account for skip-tracing. There is no monthly fee.',
       )
     } else if (welcome === 'admin') {
       if (inviteEmail) setEmail(decodeURIComponent(inviteEmail))
-      setMessage('You were invited as the team admin. Choose a password to open your workspace.')
+      setMessage(
+        'You were invited as the team admin. Choose a password. Skip-tracing needs a card or bank account on file — there is no monthly fee.',
+      )
     } else if (welcome === 'ops') {
       if (inviteEmail) setEmail(decodeURIComponent(inviteEmail))
       setMessage('You were invited as an operator. Choose a password to continue.')

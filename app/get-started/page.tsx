@@ -113,9 +113,9 @@ export default function GetStartedPage() {
         <div className="bd-panel">
           <h2>Request access</h2>
           <p className="bd-panel-lead">
-            Access is free. After we approve you, you will set a password, sign the agreement, add
-            a card for skip-trace ($1 per phone hit, billed at month end), and say if you are the
-            team admin.
+            There is no monthly fee. After we approve you, you will set a password, sign the
+            agreement, and add a card or bank account for skip-tracing ($1 per phone hit, billed
+            at month end). Payment is only for skip-tracing.
           </p>
 
           <form className="bd-form" onSubmit={onSubmit} noValidate>

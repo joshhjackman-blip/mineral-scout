@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { CURRENT_AGREEMENT_VERSION } from '@/lib/agreement'
 
@@ -177,6 +176,7 @@ export default function OnboardClient({ agreementHtml }: { agreementHtml: string
       })
       const json = (await res.json()) as { error?: string }
       if (!res.ok) throw new Error(json.error || 'Could not finish')
+      await supabase.auth.refreshSession()
       window.location.href = '/'
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -209,7 +209,8 @@ export default function OnboardClient({ agreementHtml }: { agreementHtml: string
         <div>
           <h1 className="font-serif text-2xl font-bold text-gray-900">Set up your workspace</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Access is free. Skip-trace is $1 per phone hit, charged to your card at month end.
+            There is no monthly fee. Payment is only for skip-tracing — $1 per phone hit at
+            month end.
           </p>
         </div>
 
@@ -320,14 +321,15 @@ export default function OnboardClient({ agreementHtml }: { agreementHtml: string
 
         <section className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
           <h2 className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">
-            3. Card on file
+            3. Payment method for skip-tracing
           </h2>
           <p className="text-sm text-gray-600 mb-3">
-            We charge this card at month end for skip-trace phone hits ($1 each). Cache hits,
-            misses, and email-only are free. Team members share this card.
+            Required to use skip-tracing. There is no monthly fee — we only charge this card or
+            bank account at month end for skip-trace phone hits ($1 each). Cache hits, misses,
+            and email-only are free. Team members share this payment method.
           </p>
           {cardDone ? (
-            <p className="text-sm text-emerald-700">Card saved.</p>
+            <p className="text-sm text-emerald-700">Payment method saved.</p>
           ) : stripeOn ? (
             <button
               type="button"
@@ -337,17 +339,14 @@ export default function OnboardClient({ agreementHtml }: { agreementHtml: string
               }}
               className="px-4 py-2 text-sm font-semibold bg-amber-500 text-white rounded-lg disabled:opacity-50"
             >
-              {cardLoading ? 'Opening Stripe…' : 'Add card'}
+              {cardLoading ? 'Opening Stripe…' : 'Add card or bank account'}
             </button>
           ) : (
             <p className="text-sm text-gray-500">Billing is not configured in this environment — continue.</p>
           )}
         </section>
 
-        <div className="flex items-center justify-between gap-3">
-          <Link href="/account" className="text-sm text-gray-500">
-            Open Account instead
-          </Link>
+        <div className="flex items-center justify-end gap-3">
           <button
             type="button"
             disabled={saving || !canFinish}
@@ -361,7 +360,7 @@ export default function OnboardClient({ agreementHtml }: { agreementHtml: string
         </div>
         {!canFinish ? (
           <p className="text-xs text-gray-400">
-            Accept the agreement{stripeOn ? ' and add a card' : ''} to open the map.
+            Accept the agreement{stripeOn ? ' and add a card or bank account' : ''} to open the map.
           </p>
         ) : null}
       </div>

@@ -16,6 +16,8 @@ const adminHtml = inviteEmailHtml({
 })
 assert.equal(adminHtml.includes('team admin'), true)
 assert.equal(adminHtml.includes('Set password and join'), true)
+assert.equal(adminHtml.includes('no monthly fee'), true)
+assert.equal(adminHtml.toLowerCase().includes('skip-trac'), true)
 
 const approved = inviteEmailHtml({
   kind: 'approved_signup',
@@ -23,5 +25,6 @@ const approved = inviteEmailHtml({
 })
 assert.equal(approved.includes('Finish signup'), true)
 assert.equal(approved.includes('card'), true)
+assert.equal(approved.includes('no monthly fee'), true)
 
 console.log('invite-email.test.ts ok')

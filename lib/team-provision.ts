@@ -1,6 +1,7 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { findUserByEmail } from '@/lib/auth-users'
 import { inviteAuthUser } from '@/lib/auth-invite'
+import { teamAdminInviteRedirect } from '@/lib/team-admin-invite'
 
 export type ProvisionTeamAdminResult = {
   user: User
@@ -42,8 +43,11 @@ export async function provisionTeamAdmin(
       subscription_status: 'active',
       seat_count: seatCount,
       is_admin: Boolean(existing?.user_metadata?.is_admin),
+      // Existing accounts (e.g. Brad) keep the in-app skip-trace card popup.
+      // Brand-new workspace owners must finish /onboard with a payment method.
+      ...(existing ? {} : { needs_onboard: true }),
     },
-    redirectTo: `/auth?welcome=admin&email=${encodeURIComponent(email)}`,
+    redirectTo: teamAdminInviteRedirect(email, Boolean(existing)),
     inviterUserId: input.inviterUserId,
     inviterEmail: input.inviterEmail,
   })

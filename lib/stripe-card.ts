@@ -17,6 +17,34 @@ export type SavedCard = {
   last4: string | null
 }
 
+export const SKIP_TRACE_SETUP_PAYMENT_METHODS = ['card', 'us_bank_account'] as const
+export const SKIP_TRACE_SETUP_PAYMENT_METHODS_CARD_ONLY = ['card'] as const
+
+export function savedCardFromPaymentMethod(pm: {
+  type?: string | null
+  card?: { brand?: string | null; last4?: string | null } | null
+  us_bank_account?: { bank_name?: string | null; last4?: string | null } | null
+}): SavedCard {
+  if (pm.card) {
+    return {
+      brand: pm.card.brand ?? 'card',
+      last4: pm.card.last4 ?? null,
+    }
+  }
+  if (pm.us_bank_account) {
+    return {
+      brand: pm.us_bank_account.bank_name ?? 'Bank',
+      last4: pm.us_bank_account.last4 ?? null,
+    }
+  }
+  return { brand: pm.type ?? null, last4: null }
+}
+
+export function isUnsupportedBankSetupError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err)
+  return /us_bank_account|payment_method_types|invalid payment method/i.test(message)
+}
+
 export function stripeClient(): Stripe {
   const stripeKey = process.env.STRIPE_SECRET_KEY?.trim()
   if (!stripeKey) {
@@ -152,9 +180,54 @@ export async function applyPaymentMethodToCustomer(
   await stripe.customers.update(customerId, {
     invoice_settings: { default_payment_method: paymentMethodId },
   })
-  return {
-    brand: pm.card?.brand ?? pm.type ?? null,
-    last4: pm.card?.last4 ?? null,
+  return savedCardFromPaymentMethod(pm)
+}
+
+export async function createSkipTraceSetupSession(
+  stripe: Stripe,
+  input: {
+    customerId: string
+    userId: string
+    successUrl: string
+    cancelUrl: string
+    returnPath: string
+  },
+): Promise<Stripe.Checkout.Session> {
+  const params = (paymentMethodTypes: readonly ('card' | 'us_bank_account')[]) => ({
+    mode: 'setup' as const,
+    customer: input.customerId,
+    payment_method_types: [...paymentMethodTypes],
+    currency: 'usd',
+    metadata: {
+      user_id: input.userId,
+      kind: 'skip_trace_card',
+      return_path: input.returnPath,
+    },
+    setup_intent_data: {
+      metadata: {
+        user_id: input.userId,
+        kind: 'skip_trace_card',
+      },
+    },
+    custom_text: {
+      submit: {
+        message:
+          'There is no monthly fee. This payment method is only used for skip-tracing ($1 per phone hit at month end).',
+      },
+    },
+    success_url: input.successUrl,
+    cancel_url: input.cancelUrl,
+  })
+
+  try {
+    return await stripe.checkout.sessions.create(
+      params(SKIP_TRACE_SETUP_PAYMENT_METHODS),
+    )
+  } catch (err) {
+    if (!isUnsupportedBankSetupError(err)) throw err
+    return await stripe.checkout.sessions.create(
+      params(SKIP_TRACE_SETUP_PAYMENT_METHODS_CARD_ONLY),
+    )
   }
 }
 

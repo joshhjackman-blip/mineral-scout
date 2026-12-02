@@ -1,6 +1,6 @@
 /**
  * Commercial model:
- *   • Access is free (no seat subscription)
+ *   • Access is free (no monthly fee, no seat subscription)
  *   • $1.00 / skip-trace when a phone number comes back
  *     (cache hits, misses, and email-only are free)
  *   • Waived for Mineral Map's team and Jordan's Great Plains team

@@ -530,7 +530,7 @@ export default function CRM() {
       if (res.status === 402) {
         alert(
           result?.message ||
-            'Add a card on Account to run skip-traces. We charge $1 per phone hit at month end.',
+            'Add a card or bank account to run skip-traces. There is no monthly fee — we only charge $1 per phone hit at month end.',
         )
         window.location.href = result?.redirect || '/account'
         return
