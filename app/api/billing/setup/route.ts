@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { requireApiUser } from '@/lib/api-auth'
 import { getTeamOwnerId } from '@/lib/team'
 import {
+  createSkipTraceSetupSession,
   ensureStripeCustomer,
   stripeClient,
 } from '@/lib/stripe-card'
@@ -11,9 +12,10 @@ import { stripeBillingConfigured } from '@/lib/skip-trace-gate'
 export const dynamic = 'force-dynamic'
 
 /**
- * Stripe Checkout in setup mode — save a card for month-end skip-trace
- * charges. Team members inherit the team admin's card; only the workspace
- * owner (or an unprovisioned individual) can add one.
+ * Stripe Checkout in setup mode — save a card or US bank account for
+ * month-end skip-trace charges. There is no monthly fee. Team members
+ * inherit the team admin's payment method; only the workspace owner
+ * (or an unprovisioned individual) can add one.
  */
 export async function POST(req: NextRequest) {
   const gate = await requireApiUser(req, { requireAgreement: false })
@@ -51,7 +53,7 @@ export async function POST(req: NextRequest) {
         success: false,
         data: null,
         error:
-          'Your team admin manages the card on file. Ask them to add one on Account.',
+          'Your team admin manages the payment method on file. Ask them to add a card or bank account on Account.',
       },
       { status: 403 },
     )
@@ -69,24 +71,12 @@ export async function POST(req: NextRequest) {
       email: gate.user.email,
     })
 
-    const checkoutSession = await stripe.checkout.sessions.create({
-      mode: 'setup',
-      customer: customerId,
-      payment_method_types: ['card'],
-      currency: 'usd',
-      metadata: {
-        user_id: gate.user.id,
-        kind: 'skip_trace_card',
-        return_path: returnPath,
-      },
-      setup_intent_data: {
-        metadata: {
-          user_id: gate.user.id,
-          kind: 'skip_trace_card',
-        },
-      },
-      success_url: `${appUrl}/api/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${appUrl}${returnPath}`,
+    const checkoutSession = await createSkipTraceSetupSession(stripe, {
+      customerId,
+      userId: gate.user.id,
+      returnPath,
+      successUrl: `${appUrl}/api/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancelUrl: `${appUrl}${returnPath}`,
     })
 
     return NextResponse.json({

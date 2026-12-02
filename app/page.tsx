@@ -2263,7 +2263,7 @@ export default function Home() {
       if (response.status === 402) {
         const message =
           result?.message ||
-          'Add a card on Account to run skip-traces. We charge $1 per phone hit at month end.'
+          'Add a card or bank account to run skip-traces. There is no monthly fee — we only charge $1 per phone hit at month end.'
         setToast(message)
         setTimeout(() => {
           window.location.href = result?.redirect || '/account'

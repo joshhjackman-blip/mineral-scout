@@ -5,6 +5,7 @@ import {
   hasSignedCurrentAgreement,
   isAgreementGateEnabled,
 } from '@/lib/agreement'
+import { needsOnboardRedirect } from '@/lib/skip-trace-gate'
 
 function applyNoStore(response: NextResponse) {
   // Prevent CDNs / shared caches from storing auth-bearing responses.
@@ -132,6 +133,21 @@ export async function updateSession(request: NextRequest) {
     if (!isAdmin) {
       return redirectLoggedIn(new URL('/', request.url))
     }
+  }
+
+  // New signups must finish /onboard (agreement + skip-trace payment
+  // method). Existing accounts without a card (e.g. Brad) are not
+  // flagged and instead see the skip-trace payment popup in-app.
+  if (
+    needsOnboardRedirect({
+      path,
+      isLoggedIn,
+      isPublicPage,
+      isPlatformAdmin: isPlatformAdmin(metadata, email),
+      metadata,
+    })
+  ) {
+    return redirectLoggedIn(new URL('/onboard', request.url))
   }
 
   // Agreement gate: must have signed the current PSA version before

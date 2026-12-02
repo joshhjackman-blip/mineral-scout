@@ -3,7 +3,10 @@ import { createClient } from '@supabase/supabase-js'
 import { requireApiUser } from '@/lib/api-auth'
 import { hasSignedCurrentAgreement } from '@/lib/agreement'
 import { readTeamCardStatus } from '@/lib/stripe-card'
-import { stripeBillingConfigured } from '@/lib/skip-trace-gate'
+import {
+  onboardFinishBlocked,
+  stripeBillingConfigured,
+} from '@/lib/skip-trace-gate'
 
 export const dynamic = 'force-dynamic'
 
@@ -55,7 +58,8 @@ export async function GET(req: NextRequest) {
 
 /**
  * Save workspace role (team admin vs individual) and mark onboarding complete
- * when agreement is signed. Card is encouraged but not required if Stripe is off.
+ * when the agreement is signed and a skip-trace payment method is on file.
+ * Stripe off (local / preview) is the only skip.
  */
 export async function POST(req: NextRequest) {
   const gate = await requireApiUser(req, { requireAgreement: false })
@@ -84,6 +88,21 @@ export async function POST(req: NextRequest) {
 
   const admin = adminDb()
   const meta = (gate.user.user_metadata ?? {}) as Record<string, unknown>
+  const onboarded = body.complete === true
+  if (onboarded) {
+    const card = await readTeamCardStatus(admin, gate.user.id)
+    const blocked = onboardFinishBlocked({
+      stripeConfigured: stripeBillingConfigured(),
+      hasCard: card.has_card,
+    })
+    if (blocked) {
+      return NextResponse.json(
+        { success: false, data: null, error: blocked },
+        { status: 400 },
+      )
+    }
+  }
+
   await admin.auth.admin.updateUserById(gate.user.id, {
     user_metadata: {
       ...meta,
@@ -93,6 +112,7 @@ export async function POST(req: NextRequest) {
       team_owner_id: null,
       seat_count: seatCount,
       subscription_status: 'active',
+      needs_onboard: onboarded ? false : meta.needs_onboard === true,
     },
   })
 
@@ -114,7 +134,6 @@ export async function POST(req: NextRequest) {
   }
 
   const now = new Date().toISOString()
-  const onboarded = body.complete === true
   await admin
     .from('signup_requests')
     .update({

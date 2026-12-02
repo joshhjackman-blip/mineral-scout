@@ -2,7 +2,7 @@
 
 // Account page — restructured 2026-07-20, team seats 2026-08-04.
 //
-// Access is free; skip-trace is $1/phone hit. Team admins invite
+// No monthly fee; skip-trace is $1/phone hit. Team admins invite
 // members from this page (including first-time users, who become
 // team admin on their first invite). Members cannot invite and
 // cannot access /admin.
@@ -410,7 +410,8 @@ export default function Account() {
           </div>
           {cardSaved && (
             <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-              Card saved. We will charge it at month end for skip-trace phone hits.
+              Payment method saved. We will charge it at month end for skip-trace phone hits.
+              There is no monthly fee.
             </div>
           )}
           {billing?.skip_trace_past_due && !skipTraceWaived && (
@@ -422,12 +423,12 @@ export default function Account() {
           <div className="flex items-start justify-between gap-4 mb-4">
             <div>
               <div className="font-serif text-base font-bold text-gray-900 mb-1">
-                Free to get in · $1 per skip-trace phone hit
+                No monthly fee · $1 per skip-trace phone hit
               </div>
               <p className="text-sm text-gray-500 leading-relaxed">
-                Mineral Map is free to use. You only pay for skip-trace when we
-                actually return a phone number. Put a card on file; we charge the
-                month&apos;s total automatically at month end.
+                There is no monthly fee. Payment is only for skip-tracing, and only
+                when we actually return a phone number. Put a card or bank account
+                on file; we charge the month&apos;s total automatically at month end.
               </p>
             </div>
             <span className="shrink-0 text-xs font-semibold px-3 py-1 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200">
@@ -452,7 +453,7 @@ export default function Account() {
                     ? 'Your team admin keeps the card on file. Members inherit it.'
                     : billing?.has_card && billing.payment_method_last4
                       ? `${(billing.payment_method_brand || 'Card').replace(/^./, (c) => c.toUpperCase())} •••• ${billing.payment_method_last4} — charged at month end.`
-                      : 'Add a card before the first live skip-trace. We charge it at month end for the total, not $1 at a time.'}
+                      : 'Add a card or bank account to unlock skip-tracing. There is no monthly fee — we charge it at month end for the total, not $1 at a time.'}
               </span>
             </li>
             {skipTraceWaived ? (
@@ -476,8 +477,8 @@ export default function Account() {
                 {cardSetupLoading
                   ? 'Opening Stripe…'
                   : billing.has_card
-                    ? 'Update card'
-                    : 'Add card for skip-trace'}
+                    ? 'Update payment method'
+                    : 'Add card or bank account'}
               </button>
             ) : null}
             <Link

@@ -90,6 +90,7 @@ export async function acceptSignupRequest(
       company: input.request.company,
       signup_request_id: input.request.id,
       subscription_status: 'active',
+      needs_onboard: true,
     },
     redirectTo: `/auth?welcome=signup&email=${encodeURIComponent(email)}`,
     inviterEmail: SIGNUP_OWNER_EMAIL,

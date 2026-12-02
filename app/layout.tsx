@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import PostHogProvider from "@/app/components/PostHogProvider"
 import HelpChatWidget from "@/app/components/HelpChatWidget"
 import SkipTraceHitInbox from "@/app/components/SkipTraceHitInbox"
+import SkipTraceCardPrompt from "@/app/components/SkipTraceCardPrompt"
 import ThemeProvider from "@/app/components/ThemeProvider"
 import ThemeDock from "@/app/components/ThemeDock"
 
@@ -57,6 +58,7 @@ export default function RootLayout({
           <ThemeDock />
           <HelpChatWidget />
           <SkipTraceHitInbox />
+          <SkipTraceCardPrompt />
           <Toaster richColors position="top-right" />
         </ThemeProvider>
       </body>

@@ -947,8 +947,8 @@ export default function AdminDashboard() {
                 Grandfather existing users
               </h2>
               <p className="text-sm text-gray-500 mb-3">
-                Access is free for everyone. Skip-trace ($1 per phone hit) is
-                billed to customer teams at month end (card on file) — except Mineral Map and
+                There is no monthly fee. Skip-trace ($1 per phone hit) is
+                billed to customer teams at month end (card or bank on file) — except Mineral Map and
                 Jordan's Great Plains workspace, which are waived. Grandfather
                 is no longer needed for access.
               </p>

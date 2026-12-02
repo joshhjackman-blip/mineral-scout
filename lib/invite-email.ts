@@ -14,7 +14,7 @@ export function inviteCopy(kind: InviteEmailKind, inviterEmail?: string | null):
     return {
       subject: "You're approved for Mineral Map — finish signup",
       headline: 'Your Mineral Map access was approved',
-      body: 'Click below to choose a password, sign the agreement, add a card for skip-trace, and say whether you will be the team admin. Access is free; $1 per skip-trace phone hit is charged to that card at month end.',
+      body: 'Click below to choose a password, sign the agreement, and add a card or bank account for skip-tracing. There is no monthly fee — payment is only for skip-tracing ($1 per phone hit at month end).',
       cta: 'Finish signup',
     }
   }
@@ -22,7 +22,7 @@ export function inviteCopy(kind: InviteEmailKind, inviterEmail?: string | null):
     return {
       subject: "You're invited to run a Mineral Map workspace",
       headline: "You're the admin for a Mineral Map team",
-      body: 'Mineral Map set you up as the team admin. Click below to choose a password and open your workspace. You can invite your teammates from Account once you are in.',
+      body: 'Mineral Map set you up as the team admin. Click below to choose a password, then add a card or bank account so you can skip-trace. There is no monthly fee — payment is only for skip-tracing ($1 per phone hit at month end).',
       cta: 'Set password and join',
     }
   }
