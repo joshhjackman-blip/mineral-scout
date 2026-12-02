@@ -8,9 +8,11 @@ export type SkipTraceUsageRow = {
 
 /**
  * Monthly per-user skip-trace counters.
- *   count          — every provider call (cache miss)
+ *   count          — every user-initiated skip-trace (live call or cache hit)
  *   hit_count      — phone came back (successful), including waived teams
- *   billable_count — phone hits that will appear on the team invoice
+ *                    and shared-cache hits
+ *   billable_count — live phone hits that appear on the team invoice
+ *                    (cache hits, misses, email-only, and waived teams stay 0)
  *
  * billable_count / hit_count were added after the original table; if a
  * column is missing we still increment `count` so skip-trace itself never fails.

@@ -1,16 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient } from '@supabase/supabase-js'
+import { emailFromAuthUser, listAuthUsers } from '@/lib/auth-users'
 import { isPlatformAdmin } from '@/lib/team'
 
 export const dynamic = 'force-dynamic'
-
-type AuthUser = {
-  id: string
-  email?: string | null
-  created_at?: string
-  user_metadata?: Record<string, unknown>
-}
 
 type SubscriptionRow = {
   user_id: string
@@ -22,23 +16,6 @@ type SubscriptionRow = {
 type UsageRow = {
   user_id: string
   count: number | null
-}
-
-async function listAllUsers(adminClient: SupabaseClient) {
-  const users: AuthUser[] = []
-  let page = 1
-  const perPage = 1000
-
-  while (true) {
-    const { data, error } = await adminClient.auth.admin.listUsers({ page, perPage })
-    if (error) throw error
-    const batch = (data?.users ?? []) as AuthUser[]
-    users.push(...batch)
-    if (batch.length < perPage) break
-    page += 1
-  }
-
-  return users
 }
 
 export async function GET(req: NextRequest) {
@@ -83,7 +60,7 @@ export async function GET(req: NextRequest) {
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   )
 
-  const users = await listAllUsers(adminClient)
+  const users = await listAuthUsers(adminClient)
 
   const { data: subs, error: subsError } = await adminClient
     .from('subscriptions')
@@ -118,11 +95,11 @@ export async function GET(req: NextRequest) {
 
     return {
       id: user.id,
-      email: user.email ?? '',
+      email: emailFromAuthUser(user),
       created_at: user.created_at ?? new Date(0).toISOString(),
       subscription_status: subscriptionStatus,
       billing_exempt: metadata.billing_exempt === true,
-      is_admin: isPlatformAdmin(metadata, user.email),
+      is_admin: isPlatformAdmin(metadata, emailFromAuthUser(user)),
       subscription: sub,
       skip_traces: usageByUserId.get(user.id) ?? 0,
     }

@@ -592,7 +592,7 @@ export default function AdminDashboard() {
                 icon={<Phone size={18} className="text-gray-500" />}
                 value={loading ? '—' : skipTraces.toLocaleString()}
                 hint={`${currentMonth} · lookups`}
-                sub="Every team, including cache misses"
+                sub="Live lookups and cache hits"
               />
               <UsageCard
                 label="Wrong numbers"

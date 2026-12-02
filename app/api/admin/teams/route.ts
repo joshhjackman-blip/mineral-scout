@@ -1,17 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import {
+  fallbackUserLabel,
+  listAuthUsers,
+  resolveAuthEmails,
+} from '@/lib/auth-users'
 import { isPlatformAdmin } from '@/lib/team'
 import { provisionTeamAdmin } from '@/lib/team-provision'
 
 export const dynamic = 'force-dynamic'
-
-type AuthUser = {
-  id: string
-  email?: string | null
-  user_metadata?: Record<string, unknown>
-  created_at?: string
-}
 
 async function requirePlatformAdmin(req: NextRequest) {
   const res = NextResponse.next()
@@ -58,21 +56,6 @@ async function requirePlatformAdmin(req: NextRequest) {
   return { session, adminClient }
 }
 
-async function listAllUsers(adminClient: SupabaseClient): Promise<AuthUser[]> {
-  const users: AuthUser[] = []
-  let page = 1
-  const perPage = 1000
-  while (true) {
-    const { data, error } = await adminClient.auth.admin.listUsers({ page, perPage })
-    if (error) throw error
-    const batch = (data?.users ?? []) as AuthUser[]
-    users.push(...batch)
-    if (batch.length < perPage) break
-    page += 1
-  }
-  return users
-}
-
 /** GET — list provisioned team workspaces (owners with seats). */
 export async function GET(req: NextRequest) {
   const gate = await requirePlatformAdmin(req)
@@ -92,10 +75,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: subError.message }, { status: 500 })
   }
 
-  const users = await listAllUsers(adminClient)
+  const users = await listAuthUsers(adminClient)
+  const ownerIds = ((ownerSubs ?? []) as Array<{ user_id: string }>).map((s) => s.user_id)
+  const emailById = await resolveAuthEmails(adminClient, ownerIds, users)
   const userById = new Map(users.map((u) => [u.id, u]))
 
-  const ownerIds = ((ownerSubs ?? []) as Array<{ user_id: string }>).map((s) => s.user_id)
   const { data: memberRows } = ownerIds.length
     ? await adminClient
         .from('team_members')
@@ -127,7 +111,7 @@ export async function GET(req: NextRequest) {
     const seatCount = Number(sub.seat_count ?? 1)
     return {
       owner_id: sub.user_id,
-      owner_email: user?.email ?? '(unknown)',
+      owner_email: emailById.get(sub.user_id) || fallbackUserLabel(sub.user_id),
       status: sub.status ?? 'none',
       seat_count: seatCount,
       seats_used: 1 + members.length,
@@ -136,7 +120,7 @@ export async function GET(req: NextRequest) {
       updated_at: sub.updated_at,
       is_platform_admin: isPlatformAdmin(
         user?.user_metadata as Record<string, unknown> | undefined,
-        user?.email,
+        emailById.get(sub.user_id) || user?.email,
       ),
     }
   })

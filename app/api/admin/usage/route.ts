@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient } from '@supabase/supabase-js'
+import { isVisibleTeamWorkspace, skipStatsForPerson } from '@/lib/admin-usage'
+import {
+  fallbackUserLabel,
+  listAuthUsers,
+  resolveAuthEmails,
+} from '@/lib/auth-users'
 import { isPlatformAdmin, isPlatformOwner, isSkipTraceCompedTeam } from '@/lib/team'
 import { estimateMonthlySkipTraceCost, SKIP_TRACE_PRICE_USD } from '@/lib/billing'
 import { deriveSkipTraceHits } from '@/lib/skip-trace-usage'
@@ -17,12 +23,6 @@ function monthBounds(d = new Date()) {
     startIso: start.toISOString(),
     endIso: end.toISOString(),
   }
-}
-
-type AuthUser = {
-  id: string
-  email?: string | null
-  user_metadata?: Record<string, unknown>
 }
 
 type TeamMemberSpend = {
@@ -58,21 +58,6 @@ type TeamSpend = {
   estimated_success_fee: number
   wrong_numbers: number
   members: TeamMemberSpend[]
-}
-
-async function listAllUsers(adminClient: SupabaseClient): Promise<AuthUser[]> {
-  const users: AuthUser[] = []
-  let page = 1
-  const perPage = 1000
-  while (true) {
-    const { data, error } = await adminClient.auth.admin.listUsers({ page, perPage })
-    if (error) throw error
-    const batch = (data?.users ?? []) as AuthUser[]
-    users.push(...batch)
-    if (batch.length < perPage) break
-    page += 1
-  }
-  return users
 }
 
 /** Resolve which team workspace a user belongs to (owner id). */
@@ -324,11 +309,47 @@ export async function GET(req: NextRequest) {
   const agreementsSignedThisMonth = agreementsRes.count ?? 0
 
   // ── Per-team spending breakdown ──────────────────────────────────────────
-  const users = await listAllUsers(adminClient)
-  const emailById = new Map(users.map((u) => [u.id, u.email ?? '']))
-  const metaById = new Map(
-    users.map((u) => [u.id, (u as { user_metadata?: Record<string, unknown> }).user_metadata ?? {}]),
-  )
+  const users = await listAuthUsers(adminClient)
+  const idCandidates = new Set<string>()
+  for (const row of (ownerSubsRes.data ?? []) as Array<{ user_id?: string | null }>) {
+    const id = String(row.user_id ?? '').trim()
+    if (id) idCandidates.add(id)
+  }
+  for (const row of (subsRes.data ?? []) as Array<{
+    user_id?: string | null
+    team_owner_id?: string | null
+  }>) {
+    const uid = String(row.user_id ?? '').trim()
+    const owner = String(row.team_owner_id ?? '').trim()
+    if (uid) idCandidates.add(uid)
+    if (owner) idCandidates.add(owner)
+  }
+  for (const row of skipRows) {
+    const uid = String(row.user_id ?? '').trim()
+    const owner = String(row.team_owner_id ?? '').trim()
+    if (uid) idCandidates.add(uid)
+    if (owner) idCandidates.add(owner)
+  }
+  for (const row of (teamMembersRes.data ?? []) as Array<{
+    owner_id?: string | null
+    member_id?: string | null
+  }>) {
+    const owner = String(row.owner_id ?? '').trim()
+    const member = String(row.member_id ?? '').trim()
+    if (owner) idCandidates.add(owner)
+    if (member) idCandidates.add(member)
+  }
+  for (const row of [
+    ...callRows,
+    ...((emailsRes.data ?? []) as Array<{ user_id?: string | null }>),
+    ...dealRows,
+  ]) {
+    const uid = String(row.user_id ?? '').trim()
+    if (uid) idCandidates.add(uid)
+  }
+  const emailById = await resolveAuthEmails(adminClient, Array.from(idCandidates), users)
+  const labelFor = (id: string, fallback?: string) =>
+    emailById.get(id) || String(fallback ?? '').trim() || fallbackUserLabel(id)
 
   const subsByUser = new Map<
     string,
@@ -394,7 +415,7 @@ export async function GET(req: NextRequest) {
   }>) {
     const team = emptyTeam(
       row.user_id,
-      emailById.get(row.user_id) || '(unknown)',
+      labelFor(row.user_id),
       Number(row.seat_count ?? 1),
     )
     team.stripe_customer_id = row.stripe_customer_id ?? team.stripe_customer_id
@@ -416,7 +437,7 @@ export async function GET(req: NextRequest) {
   const ensureTeam = (ownerId: string) => {
     let team = teamMap.get(ownerId)
     if (!team) {
-      team = emptyTeam(ownerId, emailById.get(ownerId) || '(unprovisioned)', 1)
+      team = emptyTeam(ownerId, labelFor(ownerId), 1)
       teamMap.set(ownerId, team)
     }
     return team
@@ -455,11 +476,25 @@ export async function GET(req: NextRequest) {
     missByUser.set(uid, (missByUser.get(uid) ?? 0) + 1)
   }
 
+  const skipByEmail = new Map<string, string>()
+  for (const [uid] of Array.from(skipByUser.entries())) {
+    const email = emailById.get(uid)
+    if (email) skipByEmail.set(email, uid)
+  }
+
   const rosterByOwner = new Map<string, Array<{ userId: string | null; email: string }>>()
   const pushRoster = (ownerId: string, userId: string | null, email: string) => {
     const list = rosterByOwner.get(ownerId) ?? []
-    const key = (userId || email).toLowerCase()
-    if (list.some((m) => (m.userId || m.email).toLowerCase() === key)) {
+    const uid = String(userId ?? '').toLowerCase()
+    const em = email.toLowerCase()
+    const existing = list.find(
+      (m) =>
+        (uid && String(m.userId ?? '').toLowerCase() === uid) ||
+        (em && m.email.toLowerCase() === em),
+    )
+    if (existing) {
+      if (!existing.userId && userId) existing.userId = userId
+      if (email.includes('@') && !existing.email.includes('@')) existing.email = email
       rosterByOwner.set(ownerId, list)
       return
     }
@@ -478,26 +513,33 @@ export async function GET(req: NextRequest) {
     if (!ownerId) continue
     ensureTeam(ownerId)
     const memberId = String(row.member_id ?? '').trim() || null
+    const inviteEmail = String(row.invite_email ?? '').trim()
+    if (memberId && inviteEmail.includes('@')) {
+      skipByEmail.set(inviteEmail.toLowerCase(), memberId)
+    }
     const email =
       (memberId ? emailById.get(memberId) : null) ||
-      String(row.invite_email ?? '').trim() ||
-      '(member)'
+      inviteEmail ||
+      (memberId ? fallbackUserLabel(memberId) : 'member')
     pushRoster(ownerId, memberId, email)
   }
   for (const [uid, stats] of Array.from(skipByUser.entries())) {
-    pushRoster(stats.ownerId, uid, emailById.get(uid) || '(unknown)')
+    pushRoster(stats.ownerId, uid, labelFor(uid))
   }
 
   for (const [ownerId, roster] of Array.from(rosterByOwner.entries())) {
     const team = teamMap.get(ownerId)
     if (!team) continue
     const members: TeamMemberSpend[] = roster.map((person) => {
-      const uid = person.userId ?? ''
-      const stats = uid ? skipByUser.get(uid) : undefined
+      const stats = skipStatsForPerson(person, skipByUser, skipByEmail)
+      const statsUserId =
+        String(person.userId ?? '').trim() ||
+        skipByEmail.get(person.email.toLowerCase().trim()) ||
+        ''
       const outcome = deriveSkipTraceHits(
         stats?.count ?? 0,
         stats?.storedHits ?? 0,
-        uid ? missByUser.get(uid) ?? 0 : 0,
+        statsUserId ? missByUser.get(statsUserId) ?? 0 : 0,
       )
       return {
         user_id: person.userId,
@@ -581,12 +623,13 @@ export async function GET(req: NextRequest) {
     if (ownerId) ensureTeam(ownerId).wrong_numbers += 1
   }
 
-  const teams = Array.from(teamMap.values()).sort(
-    (a, b) => b.call_clicks - a.call_clicks || b.skip_traces - a.skip_traces,
-  )
-  const billableDue = teams.reduce((sum, t) => sum + t.billable_skip_traces, 0)
-  const skipTraceHits = teams.reduce((sum, t) => sum + t.skip_trace_hits, 0)
-  const skipTraceMisses = teams.reduce((sum, t) => sum + t.skip_trace_misses, 0)
+  const allTeams = Array.from(teamMap.values())
+  const teams = allTeams
+    .filter(isVisibleTeamWorkspace)
+    .sort((a, b) => b.call_clicks - a.call_clicks || b.skip_traces - a.skip_traces)
+  const billableDue = allTeams.reduce((sum, t) => sum + t.billable_skip_traces, 0)
+  const skipTraceHits = allTeams.reduce((sum, t) => sum + t.skip_trace_hits, 0)
+  const skipTraceMisses = allTeams.reduce((sum, t) => sum + t.skip_trace_misses, 0)
   const wrongNumbersThisMonth = (wrongCallsRes.data ?? []).length
 
   return NextResponse.json({

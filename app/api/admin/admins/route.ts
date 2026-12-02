@@ -8,17 +8,10 @@ import {
   resolveTeamRole,
   roleLabel,
 } from '@/lib/team'
+import { emailFromAuthUser, findUserByEmail, listAuthUsers } from '@/lib/auth-users'
 import { inviteAuthUser } from '@/lib/auth-invite'
 
 export const dynamic = 'force-dynamic'
-
-type AuthUser = {
-  id: string
-  email?: string | null
-  created_at?: string
-  last_sign_in_at?: string | null
-  user_metadata?: Record<string, unknown>
-}
 
 async function requirePlatformAdmin(req: NextRequest) {
   const res = NextResponse.next()
@@ -65,30 +58,6 @@ async function requirePlatformAdmin(req: NextRequest) {
   return { session, adminClient }
 }
 
-async function listAllUsers(adminClient: SupabaseClient): Promise<AuthUser[]> {
-  const users: AuthUser[] = []
-  let page = 1
-  const perPage = 1000
-  while (true) {
-    const { data, error } = await adminClient.auth.admin.listUsers({ page, perPage })
-    if (error) throw error
-    const batch = (data?.users ?? []) as AuthUser[]
-    users.push(...batch)
-    if (batch.length < perPage) break
-    page += 1
-  }
-  return users
-}
-
-async function findUserByEmail(
-  adminClient: SupabaseClient,
-  email: string,
-): Promise<AuthUser | null> {
-  const users = await listAllUsers(adminClient)
-  const needle = normalizeEmail(email)
-  return users.find((u) => normalizeEmail(u.email) === needle) ?? null
-}
-
 /**
  * GET — list every admin the owner tracks:
  * - platform owner
@@ -103,7 +72,7 @@ export async function GET(req: NextRequest) {
     session: { user: { email?: string | null } }
   }
 
-  const users = await listAllUsers(adminClient)
+  const users = await listAuthUsers(adminClient)
   const { data: subs } = await adminClient
     .from('subscriptions')
     .select('user_id, status, seat_count, team_owner_id')
@@ -132,7 +101,7 @@ export async function GET(req: NextRequest) {
       const sub = subByUser.get(user.id) ?? null
       const role = resolveTeamRole({
         metadata: user.user_metadata as Record<string, unknown>,
-        email: user.email,
+        email: emailFromAuthUser(user),
         subscription: sub,
       })
       if (
@@ -146,7 +115,7 @@ export async function GET(req: NextRequest) {
       const members = memberCountByOwner.get(user.id) ?? 0
       return {
         id: user.id,
-        email: user.email ?? '',
+        email: emailFromAuthUser(user),
         role,
         role_label: roleLabel(role),
         created_at: user.created_at ?? null,
@@ -156,7 +125,7 @@ export async function GET(req: NextRequest) {
         is_owner: role === 'platform_owner',
         can_revoke:
           role === 'platform_admin' &&
-          !isPlatformOwner(user.email) &&
+          !isPlatformOwner(emailFromAuthUser(user)) &&
           isPlatformOwner(session.user.email),
       }
     })
