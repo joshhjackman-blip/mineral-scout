@@ -84,9 +84,9 @@ export async function resolveAuthEmails(
     const email = emailFromAuthUser(user)
     if (email) map.set(user.id, email)
   }
-  const missing = [...new Set(ids.map((id) => String(id ?? '').trim()).filter(Boolean))].filter(
-    (id) => !map.has(id),
-  )
+  const missing = Array.from(
+    new Set(ids.map((id) => String(id ?? '').trim()).filter(Boolean)),
+  ).filter((id) => !map.has(id))
   for (const id of missing.slice(0, RESOLVE_EMAIL_MAX_LOOKUPS)) {
     try {
       const { data } = await adminClient.auth.admin.getUserById(id)
