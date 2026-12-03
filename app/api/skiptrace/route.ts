@@ -137,7 +137,9 @@ export async function POST(req: NextRequest) {
   const cacheKey = skipTraceOwnerKey(ownerName)
 
   // 1) Shared cache first — any prior team's result counts. Cache hits
-  // are FREE ($0) — no usage increment, no invoice line.
+  // are FREE ($0 invoice) but still increment skip_trace_usage.count /
+  // hit_count so Owner → Every team updates. Quota-burn fills this cache,
+  // so Great Plains (and everyone else) mostly land here.
   if (cacheKey) {
     const { data: cachedRows, error: cacheError } = await adminClient
       .from('skip_trace_cache')
@@ -173,6 +175,21 @@ export async function POST(req: NextRequest) {
       }
       const cachedPhones = (cached as { phones?: string[] }).phones ?? []
       const cachedEmails = (cached as { emails?: string[] }).emails ?? []
+      try {
+        const usage = await readSkipTraceUsage(adminClient, userId, currentMonth)
+        await incrementSkipTraceUsage(adminClient, {
+          userId,
+          workspaceId,
+          month: currentMonth,
+          currentCount: usage.count,
+          currentBillable: usage.billableCount,
+          currentHit: usage.hitCount,
+          billable: false,
+          hit: cachedPhones.length > 0,
+        })
+      } catch (usageUpdateError) {
+        console.error('Skip trace cache-hit usage update error:', usageUpdateError)
+      }
       let needsReview = false
       if (cachedPhones.length === 0) {
         needsReview = await queueSkipTraceReview(adminClient, {

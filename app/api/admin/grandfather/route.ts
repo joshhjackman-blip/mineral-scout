@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { listAuthUsers } from '@/lib/auth-users'
 import { isPlatformAdmin } from '@/lib/team'
 
 export const dynamic = 'force-dynamic'
@@ -11,12 +12,6 @@ export const dynamic = 'force-dynamic'
  * flag does not waive skip-trace. Skip-trace is waived only for
  * Mineral Map and Jordan's Great Plains workspaces.
  */
-
-type AuthUser = {
-  id: string
-  email?: string | null
-  user_metadata?: Record<string, unknown>
-}
 
 async function requirePlatformAdmin(req: NextRequest) {
   const res = NextResponse.next()
@@ -63,21 +58,6 @@ async function requirePlatformAdmin(req: NextRequest) {
   return { session, adminClient }
 }
 
-async function listAllUsers(adminClient: SupabaseClient): Promise<AuthUser[]> {
-  const users: AuthUser[] = []
-  let page = 1
-  const perPage = 1000
-  while (true) {
-    const { data, error } = await adminClient.auth.admin.listUsers({ page, perPage })
-    if (error) throw error
-    const batch = (data?.users ?? []) as AuthUser[]
-    users.push(...batch)
-    if (batch.length < perPage) break
-    page += 1
-  }
-  return users
-}
-
 export async function POST(req: NextRequest) {
   const gate = await requirePlatformAdmin(req)
   if ('error' in gate && gate.error) return gate.error
@@ -86,7 +66,7 @@ export async function POST(req: NextRequest) {
     session: { user: { id: string } }
   }
 
-  const users = await listAllUsers(adminClient)
+  const users = await listAuthUsers(adminClient)
   const now = new Date().toISOString()
   let updated = 0
   let skipped = 0
@@ -166,7 +146,7 @@ export async function GET(req: NextRequest) {
   if ('error' in gate && gate.error) return gate.error
   const { adminClient } = gate as { adminClient: SupabaseClient }
 
-  const users = await listAllUsers(adminClient)
+  const users = await listAuthUsers(adminClient)
   let exempt = 0
   for (const user of users) {
     if ((user.user_metadata as Record<string, unknown> | undefined)?.billing_exempt === true) {
